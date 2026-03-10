@@ -1,0 +1,259 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{hyperref}
+
+\graphicspath{{../media/images/}{./}{../}}
+
+\let\origincludegraphics\includegraphics
+\renewcommand{\includegraphics}[2][]{%
+  \IfFileExists{#2}{%
+    \origincludegraphics[#1]{#2}%
+  }{%
+    \fbox{%
+      \begin{minipage}[c][0.13\textheight][c]{0.82\linewidth}
+        \centering \textbf{Screenshot placeholder}\\
+        \texttt{\detokenize{#2}}
+      \end{minipage}%
+    }%
+  }%
+}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  breakatwhitespace=false,
+  showstringspaces=false,
+  frame=single,
+  framerule=0.4pt,
+  rulecolor=\color{gray!60},
+  backgroundcolor=\color{gray!5},
+  xleftmargin=6pt,
+  xrightmargin=6pt,
+  tabsize=2
+}
+
+\lstdefinestyle{bashstyle}{
+  language=bash,
+  backgroundcolor=\color{gray!12},
+  basicstyle=\ttfamily\small\color{black},
+  keywordstyle=\color{green!40!black},
+  commentstyle=\color{gray!55!black},
+  stringstyle=\color{brown!70!black},
+  frame=single,
+  framerule=0.4pt,
+}
+
+\titleformat{\section}{\large\bfseries}{\thesection}{1em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{1em}{}
+
+\newcommand{\labimage}[2]{%
+  \begin{figure}[H]
+    \centering
+    \fcolorbox{gray!60}{white}{%
+      \includegraphics[width=0.84\textwidth]{../media/images/#1}%
+    }
+    \caption{#2}
+  \end{figure}
+}
+
+\begin{document}
+
+\input{titlepage}
+\clearpage
+
+\section*{Objectives}
+\begin{itemize}[itemsep=0.2em]
+    \item To design and implement automated unit and integration tests using Django's testing framework.
+    \item To configure and automate Continuous Integration (CI) pipelines using GitHub Actions.
+    \item To implement end-to-end browser testing using Selenium for UI validation.
+    \item To deploy full-stack applications with production-ready configurations.
+\end{itemize}
+
+\section*{Procedure}
+\textbf{Project used:} a simple Django Notes application created inside the existing app folder.
+
+\textbf{Run commands:}
+\begin{lstlisting}[style=bashstyle]
+cd code
+source env/bin/activate
+python manage.py migrate
+python manage.py runserver
+\end{lstlisting}
+
+\subsection*{Qn1) Write test cases in tests.py for the Notes app.}
+
+\textbf{Simple idea:} the Notes page has a title and description form. The description must be at least 10 characters long. Two Django test cases were added for note creation and validation.
+
+\textbf{Model and form used:}
+\begin{lstlisting}[language=Python]
+class Note(models.Model):
+    title = models.CharField(max_length=150)
+    description = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class NoteForm(forms.ModelForm):
+    class Meta:
+        model = Note
+        fields = ["title", "description"]
+
+    def clean_description(self):
+        description = self.cleaned_data["description"].strip()
+        if len(description) < 10:
+            raise forms.ValidationError(
+                "Description must be at least 10 characters long."
+            )
+        return description
+\end{lstlisting}
+\pagebreak
+\textbf{tests.py code:}
+\begin{lstlisting}[language=Python]
+class NoteTests(TestCase):
+    def test_notes_can_be_created(self):
+        response = self.client.post(
+            reverse("grocery:index"),
+            {
+                "title": "Lab 15 Note",
+                "description": "This description is valid and long enough.",
+            },
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Note.objects.count(), 1)
+        self.assertContains(response, "Lab 15 Note")
+
+    def test_error_occurs_if_description_is_less_than_10_chars_long(self):
+        response = self.client.post(
+            reverse("grocery:index"),
+            {
+                "title": "Short Note",
+                "description": "Too short",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Note.objects.count(), 0)
+        self.assertContains(
+            response,
+            "Description must be at least 10 characters long.",
+        )
+\end{lstlisting}
+
+\textbf{Explanation:} the first test confirms that a valid note is saved. The second test confirms that Django shows an error and does not save the note when the description is too short.
+
+\textbf{Output:}
+\labimage{q1_django_tests.png}{Django test results showing successful note creation and validation checks}
+
+\subsection*{Qn2) Create GitHub Actions workflow for the above tests.}
+
+\textbf{Simple idea:} a GitHub Actions workflow file was added so the Django tests run automatically whenever code is pushed to the \texttt{main} branch.
+\newline
+\textbf{Workflow file:}
+\begin{lstlisting}
+name: Django Tests
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: code
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run migrations
+        run: python manage.py migrate
+
+      - name: Run Django tests
+        run: python manage.py test grocery
+\end{lstlisting}
+\vspace{1em}
+\textbf{Explanation:} the workflow checks out the code, installs Python, installs dependencies, applies migrations, and runs the Django tests automatically.
+\newpage
+\textbf{Output:}
+\labimage{q2_github_actions.png}{GitHub Actions workflow run showing successful migration and Django test execution}
+
+\subsection*{Qn3) Write Selenium test cases for note creation and short description validation.}
+
+\textbf{Simple idea:} Selenium was used with Django's live test server to open the Notes page in a browser, submit the form, and check the visible result.
+
+\textbf{selenium\_tests.py code:}
+\begin{lstlisting}[language=Python]
+class NoteSeleniumTests(StaticLiveServerTestCase):
+    def test_notes_can_be_created(self):
+        self.browser.get(self.live_server_url)
+
+        self.browser.find_element(By.ID, "id_title").send_keys("Selenium Note")
+        self.browser.find_element(By.ID, "id_description").send_keys(
+            "This note was created by Selenium for Suhan Khadka."
+        )
+        self.browser.find_element(By.ID, "create-note-button").click()
+
+        page_text = self.browser.find_element(By.TAG_NAME, "body").text
+        self.assertIn("Selenium Note", page_text)
+        self.browser.save_screenshot(
+            str(SCREENSHOT_DIR / "q3_selenium_note_created.png")
+        )
+
+    def test_error_occurs_if_description_is_less_than_10_chars_long(self):
+        self.browser.get(self.live_server_url)
+
+        self.browser.find_element(By.ID, "id_title").send_keys("Bad Note")
+        self.browser.find_element(By.ID, "id_description").send_keys("short")
+        self.browser.find_element(By.ID, "create-note-button").click()
+
+        page_text = self.browser.find_element(By.TAG_NAME, "body").text
+        self.assertIn(
+            "Description must be at least 10 characters long.",
+            page_text,
+        )
+        self.browser.save_screenshot(
+            str(SCREENSHOT_DIR / "q3_selenium_validation_error.png")
+        )
+\end{lstlisting}
+
+\textbf{Explanation:} the first Selenium test creates a note using the real browser UI. The second Selenium test submits an invalid short description and checks the validation message.
+
+\textbf{Run command:}
+\begin{lstlisting}[style=bashstyle]
+cd code
+source env/bin/activate
+python manage.py test grocery.selenium_tests
+\end{lstlisting}
+
+\textbf{Output:}
+\labimage{q3_selenium_note_created.png}{Selenium browser test showing a note created successfully from the user interface}
+\labimage{q3_selenium_validation_error.png}{Selenium browser test showing the validation message for a short description}
+
+\section*{Discussion}
+In this lab, we created a simple Django Notes application and used it to learn testing and automation. First, we wrote Django test cases to check that notes can be created and that an error appears when the description is shorter than 10 characters. This helped us understand how Django tests can verify both valid and invalid input. Next, we created a GitHub Actions workflow so the same tests run automatically on every push to the \texttt{main} branch. This showed how Continuous Integration helps catch problems early. Finally, we wrote Selenium tests to check the same features from the browser side using the actual user interface. The main challenge was keeping the project small and clean while making sure the tests, workflow, and browser automation all matched the same form and validation logic.
+
+\section*{Conclusion}
+Hence, I learned how to write Django tests, automate them with GitHub Actions, and verify the same features through Selenium browser testing.
+
+\end{document}
